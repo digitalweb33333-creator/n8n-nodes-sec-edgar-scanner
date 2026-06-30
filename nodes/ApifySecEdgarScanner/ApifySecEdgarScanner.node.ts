@@ -1,0 +1,105 @@
+import {
+	IExecuteFunctions,
+	INodeExecutionData,
+	INodeType,
+	INodeTypeDescription,
+	NodeConnectionType,
+} from 'n8n-workflow';
+import { properties } from './ApifySecEdgarScanner.properties';
+import { runActor } from './helpers/executeActor';
+
+// SNIPPET 1: Make sure the constants are correct
+export const ACTOR_ID = 'NMjv0vFOPIe6YQaDi' as string;
+
+export const PACKAGE_NAME = 'n8n-nodes-sec-edgar-scanner' as string;
+export const CLASS_NAME = 'ApifySecEdgarScanner' as string;
+export const ClassNameCamel = CLASS_NAME.charAt(0).toLowerCase() + CLASS_NAME.slice(1); // make the first letter lowercase for name fields
+
+export const X_PLATFORM_HEADER_ID = 'n8n' as string;
+export const X_PLATFORM_APP_HEADER_ID = 'sec-edgar-scanner-app' as string;
+
+export const DISPLAY_NAME = "Apify SEC EDGAR Scanner — Filings, Insider Trades & Facts (US)" as string;
+export const DESCRIPTION = "Unified SEC EDGAR scanner: from a ticker, company name or CIK get recent filings (10-K, 10-Q, 8-K, S-1), insider transactions (Form 3/4/5) and company facts (SIC/industry, address, state) in one call. Official data.sec.gov API, free. Filterable by filing type and date window." as string;
+
+export class ApifySecEdgarScanner implements INodeType {
+	description: INodeTypeDescription = {
+		displayName: DISPLAY_NAME,
+		name: ClassNameCamel,
+
+		// SNIPPET 2: Adjust the icon of your app
+		icon: 'file:logo.svg',
+		group: ['transform'],
+		// Mismatched version and defaultVersion as a minor hack to hide "Custom API Call" resource
+		version: [1],
+		defaultVersion: 1,
+
+		// SNIPPET 3: Adjust the subtitle for your Actor app.
+		subtitle: 'Run Scraper',
+		
+		// SNIPPET 4: Make sure the description is not too large, 1 sentence should be ideal.
+		description: DESCRIPTION,
+		defaults: {
+			name: DISPLAY_NAME,
+		},
+		inputs: [NodeConnectionType.Main],
+		outputs: [NodeConnectionType.Main],
+		usableAsTool: true,
+		credentials: [
+			{
+				displayName: 'Apify API key connection',
+				name: 'apifyApi',
+				required: false,
+				displayOptions: {
+					show: {
+						authentication: ['apifyApi'],
+					},
+				},
+			},
+			{
+				displayName: 'Apify OAuth2 connection',
+				name: 'apifyOAuth2Api',
+				required: false,
+				displayOptions: {
+					show: {
+						authentication: ['apifyOAuth2Api'],
+					},
+				},
+			},
+		],
+
+		properties,
+	};
+
+	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+		const items = this.getInputData();
+		const returnData: INodeExecutionData[] = [];
+
+		for (let i = 0; i < items.length; i++) {
+			try {
+				const data = await runActor.call(this, i);
+
+				const addPairedItem = (item: INodeExecutionData) => ({
+					...item,
+					pairedItem: { item: i },
+				});
+
+				if (Array.isArray(data)) {
+					returnData.push(...data.map(addPairedItem));
+				} else {
+					returnData.push(addPairedItem(data));
+				}
+			} catch (error) {
+				if (this.continueOnFail()) {
+					returnData.push({
+						json: { error: error.message },
+						pairedItem: { item: i },
+					});
+					continue;
+				}
+				throw error;
+			}
+		}
+
+		return [returnData];
+	}
+}
